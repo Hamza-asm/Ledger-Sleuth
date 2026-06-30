@@ -1,0 +1,61 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Database (generated — run python data/ingest.py to regenerate)
+data/sales.db
+*.db
+
+# Raw dataset (large binary — stored locally, not in repo)
+Dataset/
+data/raw/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+.venv/
+venv/
+env/
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv
+venv
+ENV
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Test cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Distribution / packaging
+*.egg
+*.whl
+
+# Cloud / deployment secrets
+gcloud-service-key.json
+service-account*.json
+
+# Competition.md is local reference only
+Competition.md
