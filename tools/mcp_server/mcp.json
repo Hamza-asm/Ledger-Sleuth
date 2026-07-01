@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "business-data-mcp": {
+      "command": "python",
+      "args": ["tools/mcp_server/server.py"],
+      "env": {
+        "MCP_DB_PATH": "data/sales.db"
+      },
+      "description": "Read-only access to Ledger Sleuth sales database. Exposes query_sales, get_table_schema, and get_anomaly_baseline tools."
+    }
+  }
+}
