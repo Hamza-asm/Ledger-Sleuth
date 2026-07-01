@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ledger Sleuth — Forensic Audit Terminal</title>
+    <meta name="description" content="Multi-agent forensic sales auditor dashboard. Detects anomalies, isolates causes, and quantifies financial impact.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="app-header">
+        <div class="logo-container">
+            <span class="logo-icon">🕵️‍♂️</span>
+            <div class="logo-text">
+                <h1>Ledger Sleuth</h1>
+                <span class="subtitle">Multi-Agent Forensic Auditor</span>
+            </div>
+        </div>
+        <div class="system-status">
+            <span class="status-indicator online"></span>
+            <span class="status-label">Auditor Engine Ready</span>
+        </div>
+    </header>
+
+    <main class="app-container">
+        <!-- Sidebar: Presets and Control -->
+        <aside class="sidebar">
+            <section class="card control-card">
+                <h2>Query Console</h2>
+                <div class="input-group">
+                    <textarea id="query-input" placeholder="Enter your business audit question here..."></textarea>
+                </div>
+                <button id="run-btn" class="btn btn-primary">
+                    <span class="btn-text">Execute Forensic Audit</span>
+                    <span class="loader hidden"></span>
+                </button>
+            </section>
+
+            <section class="card presets-card">
+                <h2>Audit Scenarios</h2>
+                <p class="description">Select a pre-configured scenario to test the multi-agent reasoning chain:</p>
+                <div class="presets-list">
+                    <button class="preset-btn" data-query="Investigate the Hell's Kitchen revenue dip in August 2023.">
+                        <span class="preset-icon">⚙️</span>
+                        <div class="preset-details">
+                            <h3>HK Equipment Failure</h3>
+                            <p>August 11-17 coffee drop</p>
+                        </div>
+                    </button>
+                    <button class="preset-btn" data-query="Isolate the Lower Manhattan transaction anomalies in October 2023.">
+                        <span class="preset-icon">⚡</span>
+                        <div class="preset-details">
+                            <h3>LM Power Outage</h3>
+                            <p>October 14-16 zero days</p>
+                        </div>
+                    </button>
+                    <button class="preset-btn" data-query="Audit the Coffee beans price increase and its effect on quantities sold chain-wide after September 1.">
+                        <span class="preset-icon">📈</span>
+                        <div class="preset-details">
+                            <h3>Bean Price Hike</h3>
+                            <p>35% inflation impact</p>
+                        </div>
+                    </button>
+                    <button class="preset-btn" data-query="Check for late night high-quantity transactions in the Bakery category.">
+                        <span class="preset-icon">🥐</span>
+                        <div class="preset-details">
+                            <h3>Bakery Bulk Orders</h3>
+                            <p>Midnight abnormal buys</p>
+                        </div>
+                    </button>
+                    <button class="preset-btn" data-query="Analyze the sales surge in Packaged Chocolate and Coffee Beans during late November.">
+                        <span class="preset-icon">🎁</span>
+                        <div class="preset-details">
+                            <h3>Holiday Gift Surge</h3>
+                            <p>Volume surge trends</p>
+                        </div>
+                    </button>
+                </div>
+            </section>
+        </aside>
+
+        <!-- Main Content: Tabbed Results & Execution Trace -->
+        <section class="main-content">
+            <!-- Tabs Navigation -->
+            <nav class="tabs-nav">
+                <button class="tab-link active" data-tab="report">📄 Audit Report</button>
+                <button class="tab-link" data-tab="investigator">🔍 Investigation Trace</button>
+                <button class="tab-link" data-tab="analytics">📊 Outlier Stats</button>
+                <button class="tab-link" data-tab="sql">💾 Generated SQL</button>
+                <button class="tab-link" data-tab="planner">🗺️ Task Plan</button>
+            </nav>
+
+            <!-- Tabs Content -->
+            <div class="tab-content-container">
+                <!-- 1. Audit Report Tab -->
+                <div id="tab-report" class="tab-pane active">
+                    <div id="report-view" class="markdown-body">
+                        <div class="empty-state">
+                            <span class="empty-icon">📂</span>
+                            <h3>No Audit Performed Yet</h3>
+                            <p>Input a custom audit question or pick one of the scenarios in the sidebar to execute the workflow.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Investigation Trace Tab -->
+                <div id="tab-investigator" class="tab-pane">
+                    <div id="investigator-view" class="investigation-grid">
+                        <div class="empty-state">
+                            <span class="empty-icon">🔍</span>
+                            <h3>No Investigation Data</h3>
+                            <p>Run an audit to view cross-store root cause analyses and evidence metrics.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Outlier Stats Tab -->
+                <div id="tab-analytics" class="tab-pane">
+                    <div class="analytics-layout">
+                        <div class="card stat-card-group">
+                            <div class="stat-card">
+                                <span class="stat-lbl">Flagged Outliers</span>
+                                <span id="stat-count" class="stat-val">-</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-lbl">Total Financial Impact</span>
+                                <span id="stat-impact" class="stat-val">-</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-lbl">Highest Deviation</span>
+                                <span id="stat-deviation" class="stat-val">-</span>
+                            </div>
+                        </div>
+                        <div id="analytics-view" class="table-container">
+                            <div class="empty-state">
+                                <span class="empty-icon">📊</span>
+                                <h3>No Outlier Data</h3>
+                                <p>Statistical anomalies will be displayed here as a structured dataset.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Generated SQL Tab -->
+                <div id="tab-sql" class="tab-pane">
+                    <div id="sql-view" class="code-trace-list">
+                        <div class="empty-state">
+                            <span class="empty-icon">💾</span>
+                            <h3>No SQL Generated</h3>
+                            <p>Translating task plans into parameterized SELECT statements will appear in this trace.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. Task Plan Tab -->
+                <div id="tab-planner" class="tab-pane">
+                    <div id="planner-view" class="plan-trace-list">
+                        <div class="empty-state">
+                            <span class="empty-icon">🗺️</span>
+                            <h3>No Task Plan</h3>
+                            <p>Visual representation of user request decomposition will appear here.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="app-footer">
+        <p>&copy; 2026 Ledger Sleuth — Forensic Audit System. Powered by Google ADK & Gemini.</p>
+        <div class="security-badges">
+            <span class="badge"><span class="bullet-green"></span> Read-Only SQLite</span>
+            <span class="badge"><span class="bullet-green"></span> SQL Parameterized</span>
+            <span class="badge"><span class="bullet-green"></span> Prompt injection Safe</span>
+        </div>
+    </footer>
+    <script src="script.js"></script>
+</body>
+</html>

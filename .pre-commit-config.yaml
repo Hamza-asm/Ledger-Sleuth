@@ -1,0 +1,33 @@
+repos:
+  # ── Semgrep: block hardcoded secrets before they ever reach the repo ──────
+  - repo: https://github.com/returntocorp/semgrep
+    rev: v1.75.0
+    hooks:
+      - id: semgrep
+        name: semgrep-secrets
+        args:
+          - --config=p/secrets
+          - --config=p/python
+          - --error
+          - --quiet
+        pass_filenames: false
+
+  # ── Generic secret detection (fast, no network required) ─────────────────
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.4
+    hooks:
+      - id: gitleaks
+        name: gitleaks
+        args: ["protect", "--staged", "--verbose"]
+
+  # ── Block common mistake: .env accidentally committed ─────────────────────
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=10000"]
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-json
+      - id: check-toml

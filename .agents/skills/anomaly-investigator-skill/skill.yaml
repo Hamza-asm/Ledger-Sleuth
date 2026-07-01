@@ -1,0 +1,94 @@
+name: anomaly-investigator
+display_name: Anomaly Investigator
+description: >
+  A reusable agent skill that takes raw sales data rows and performs
+  statistical anomaly detection followed by cross-table root-cause
+  investigation. Outputs structured anomalies with severity scores and
+  root-cause hypotheses.
+
+version: "0.1.0"
+author: Ledger Sleuth Team
+
+# Entry point
+entry_point: main.py
+agent_function: build_anomaly_investigator_skill
+
+# Tools required
+tools:
+  - type: mcp
+    server: business-data-mcp
+    config: ../../tools/mcp_server/mcp.json
+
+# Input schema — what this skill accepts
+input_schema:
+  type: object
+  properties:
+    raw_data:
+      type: array
+      description: List of result-set dicts from a prior SQL query execution
+      items:
+        type: object
+    context:
+      type: object
+      description: Optional investigation context (date range, store filter, metric name)
+      properties:
+        metric:
+          type: string
+          enum: [daily_revenue, daily_transactions, avg_transaction_value, daily_qty]
+        store_id:
+          type: [integer, "null"]
+        date_from:
+          type: [string, "null"]
+        date_to:
+          type: [string, "null"]
+  required:
+    - raw_data
+
+# Output schema — what this skill returns
+output_schema:
+  type: array
+  items:
+    type: object
+    properties:
+      anomaly_id:
+        type: integer
+      metric:
+        type: string
+      store_location:
+        type: [string, "null"]
+      date_range:
+        type: string
+      observed_value:
+        type: number
+      expected_value:
+        type: number
+      deviation_pct:
+        type: number
+      severity_score:
+        type: number
+        description: 0.0 (normal) to 1.0 (extreme anomaly)
+      detection_method:
+        type: string
+        enum: [z_score, iqr, rolling_avg_break, zero_detection]
+      financial_impact_usd:
+        type: number
+      root_cause_hypothesis:
+        type: string
+      evidence:
+        type: array
+        items:
+          type: string
+      confidence:
+        type: string
+        enum: [high, medium, low]
+    required:
+      - anomaly_id
+      - metric
+      - observed_value
+      - expected_value
+      - severity_score
+      - detection_method
+      - financial_impact_usd
+      - root_cause_hypothesis
+      - evidence
+      - confidence

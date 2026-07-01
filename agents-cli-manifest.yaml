@@ -1,0 +1,37 @@
+# agents-cli-manifest.yaml
+# =========================
+# Configuration for deploying Ledger Sleuth to Google Cloud Run
+# via the agents-cli pipeline tool.
+
+name: ledger-sleuth
+version: "0.1.0"
+type: web-agent-app
+
+# Deployment Target: Google Cloud Run
+target:
+  platform: gcp-cloud-run
+  region: us-central1
+  concurrency: 80
+  cpu: 1
+  memory: 512Mi
+
+# Container Build Setup
+build:
+  dockerfile: Dockerfile
+  context: .
+
+# Environment Variables passed to the runtime container
+env:
+  - name: GOOGLE_GENAI_USE_VERTEXAI
+    value: "false"
+  - name: LOG_LEVEL
+    value: "INFO"
+  - name: LEDGER_MODEL
+    value: "gemini-2.0-flash"
+
+# Credentials Setup
+# The GOOGLE_API_KEY will be populated from local env during deploy
+secrets:
+  - name: GOOGLE_API_KEY
+    source: env_var
+    target_env: GOOGLE_API_KEY
