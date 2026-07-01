@@ -112,6 +112,16 @@ Return ONLY a valid JSON object matching the required schema. No extra text, no 
 """.strip()
 
 
+from google.adk.workflow import RetryConfig
+
+retry_cfg = RetryConfig(
+    max_attempts=3,
+    initial_delay=30.0,
+    max_delay=90.0,
+    backoff_factor=2.0,
+    jitter=0.5
+)
+
 def build_planner_agent() -> LlmAgent:
     """
     Build and return the configured Planner LlmAgent.
@@ -129,6 +139,7 @@ def build_planner_agent() -> LlmAgent:
         instruction=PLANNER_INSTRUCTION,
         output_schema=TaskPlan,
         output_key="task_plan",   # stored in session state for SQL agent to read
+        retry_config=retry_cfg,
     )
 
 

@@ -242,7 +242,7 @@ def _handle_query_sales(args: dict) -> dict:
     Execute a user-provided SELECT query against sales.db.
     Enforces SQL validation before execution.
     """
-    sql    = args.get("sql", "").strip()
+    sql    = args.get("sql", "").strip().rstrip(";")
     params = args.get("params", []) or []
     limit  = min(int(args.get("limit", 500)), 2000)
 
@@ -253,7 +253,6 @@ def _handle_query_sales(args: dict) -> dict:
     _validate_sql(sql)
 
     # Enforce row limit by wrapping in a subquery if needed
-    # Simple heuristic: if query already has LIMIT, respect it (up to our cap)
     if "limit" not in sql.lower():
         sql = f"SELECT * FROM ({sql}) AS _q LIMIT {limit}"
 

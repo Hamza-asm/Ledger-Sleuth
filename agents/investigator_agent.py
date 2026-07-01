@@ -109,6 +109,16 @@ You MUST output your final answer by calling the `set_model_response` tool with 
 """.strip()
 
 
+from google.adk.workflow import RetryConfig
+
+retry_cfg = RetryConfig(
+    max_attempts=3,
+    initial_delay=30.0,
+    max_delay=90.0,
+    backoff_factor=2.0,
+    jitter=0.5
+)
+
 def build_investigator_agent() -> LlmAgent:
     """Build and return the Investigator LlmAgent."""
     model = os.environ.get("LEDGER_MODEL", "gemini-2.0-flash")
@@ -124,6 +134,7 @@ def build_investigator_agent() -> LlmAgent:
         tools=[_get_mcp_toolset()],
         output_schema=list[InvestigatedAnomalyItem],
         output_key="investigated_anomalies",
+        retry_config=retry_cfg,
     )
 
 

@@ -26,8 +26,8 @@ import os
 import re
 import json
 from google.adk.agents import LlmAgent
-from google.adk.tools.mcp_tool.mcp_toolset import McpToolset, StdioConnectionParams
-from mcp import StdioServerParameters as McpStdioServerParameters
+from google.adk.tools import FunctionTool
+from google.adk.workflow import RetryConfig
 
 # ── Blocked SQL patterns (same as MCP server — defense in depth) ──────────────
 _BLOCKED_PATTERNS = re.compile(
@@ -35,29 +35,80 @@ _BLOCKED_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 
-# ── MCP toolset for live schema access ────────────────────────────────────────
-def _get_mcp_toolset() -> McpToolset:
-    """Create MCP toolset connected to the business-data-mcp server."""
-    server_script = os.path.join(
-        os.path.dirname(__file__), "..", "tools", "mcp_server", "server.py"
-    )
-    return McpToolset(
-        connection_params=StdioConnectionParams(
-            server_params=McpStdioServerParameters(
-                command="python",
-                args=[server_script],
-            )
-        )
-    )
+# ── Local live schema tool (eliminates SQL Agent query-probing) ──────────────
+def get_table_schema() -> str:
+    """
+    Return the schema metadata for all tables in the sales database,
+    including column names, types, and ranges.
+    """
+    import sqlite3
+    db_path = os.environ.get("MCP_DB_PATH", "data/sales.db")
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        tables = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+        ).fetchall()
+        schema = {}
+        for (table_name,) in tables:
+            columns_raw = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+            columns = [
+                {
+                    "name": row["name"],
+                    "type": row["type"],
+                    "not_null": bool(row["notnull"]),
+                    "primary_key": bool(row["pk"]),
+                }
+                for row in columns_raw
+            ]
+            
+            extra = {}
+            if table_name == "transactions":
+                stats = conn.execute("""
+                    SELECT
+                        COUNT(*) as row_count,
+                        MIN(transaction_date) as earliest_date,
+                        MAX(transaction_date) as latest_date,
+                        COUNT(DISTINCT store_id) as store_count,
+                        COUNT(DISTINCT product_category) as category_count
+                    FROM transactions
+                """).fetchone()
+                extra = dict(stats)
+                
+                stores = conn.execute(
+                    "SELECT DISTINCT store_id, store_location FROM transactions ORDER BY store_id"
+                ).fetchall()
+                extra["stores"] = [dict(s) for s in stores]
+                
+                cats = conn.execute(
+                    "SELECT DISTINCT product_category FROM transactions ORDER BY 1"
+                ).fetchall()
+                extra["product_categories"] = [c[0] for c in cats]
+                
+            schema[table_name] = {"columns": columns, **extra}
+    finally:
+        conn.close()
+        
+    return json.dumps({"tables": schema}, indent=2)
+
+get_table_schema_tool = FunctionTool(get_table_schema, require_confirmation=False)
+
+retry_cfg = RetryConfig(
+    max_attempts=3,
+    initial_delay=30.0,
+    max_delay=90.0,
+    backoff_factor=2.0,
+    jitter=0.5
+)
 
 from pydantic import BaseModel, Field
-from typing import List, Union, Optional
+from typing import List, Any, Optional
 
 class SQLQueryItem(BaseModel):
     step_id: int
     description: str
     sql: str = Field(..., description="A valid parameterized SELECT statement with ? placeholders.")
-    params: List[Union[str, int, float, None]] = Field(..., description="Values corresponding to the ? placeholders in the SELECT statement.")
+    params: List[Any] = Field(..., description="Values corresponding to the ? placeholders in the SELECT statement.")
     result_alias: str = Field(..., description="Short snake_case name for this result set.")
 
 # ── System instruction ────────────────────────────────────────────────────────
@@ -108,23 +159,21 @@ You MUST output your final answer by calling the `set_model_response` tool with 
 
 
 def build_sql_agent() -> LlmAgent:
-    """
-    Build and return the configured SQL LlmAgent.
-    Equipped with MCP toolset for live schema access.
-    """
+    """Build and return the SQL LlmAgent."""
     model = os.environ.get("LEDGER_MODEL", "gemini-2.0-flash")
 
     return LlmAgent(
         name="sql_agent",
         description=(
             "Translates each step of the task plan into a safe, parameterized "
-            "SQL SELECT query. Uses MCP get_table_schema for schema awareness."
+            "SQL SELECT query. Uses get_table_schema for schema awareness."
         ),
         model=model,
         instruction=SQL_AGENT_INSTRUCTION,
-        tools=[_get_mcp_toolset()],
+        tools=[get_table_schema_tool],
         output_schema=list[SQLQueryItem],
         output_key="sql_queries",  # passed to Analytics Agent
+        retry_config=retry_cfg,
     )
 
 

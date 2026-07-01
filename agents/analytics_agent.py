@@ -3,158 +3,23 @@ agents/analytics_agent.py
 ========================
 Ledger Sleuth — Analytics Agent
 
-Reads the generated SQL queries from session state (under key "sql_queries"),
-executes them using the business-data-mcp server, runs robust statistical
-anomaly detection on the results, and structures the flagged anomalies.
-
-Features:
-  - Uses the custom McpToolset to execute the SQL queries.
-  - Employs robust Median Absolute Deviation (MAD) modified z-score,
-    rolling window trend breaks, and zero-value checks.
-  - Outputs a structured list of flagged anomalies to session state (key "detected_anomalies").
+Pure Python statistical anomaly detector. Uses pandas, numpy, and scipy
+to identify outliers and trend breaks with zero LLM/API calls.
 """
 
 import os
 import json
-import math
 import logging
-from typing import Any
-from google.adk.agents import LlmAgent
-from google.adk.tools import FunctionTool
-from google.adk.tools.mcp_tool.mcp_toolset import McpToolset, StdioConnectionParams
-from mcp import StdioServerParameters as McpStdioServerParameters
+import sqlite3
+import pandas as pd
+import numpy as np
+import scipy.stats as stats
+from typing import Any, AsyncGenerator, Optional, Literal
+from pydantic import BaseModel, Field
+from google.adk.workflow._base_node import BaseNode
+from google.adk import Event, Context
 
 logger = logging.getLogger("ledger-sleuth.analytics-agent")
-
-# ── Robust Statistics Helper Functions ────────────────────────────────────────
-
-def _median(values: list[float]) -> float:
-    s = sorted(values)
-    n = len(s)
-    if n == 0:
-        return 0.0
-    return (s[n // 2] + s[(n - 1) // 2]) / 2
-
-
-def _mad(values: list[float], med: float) -> float:
-    deviations = [abs(v - med) for v in values]
-    return _median(deviations)
-
-
-def run_statistical_anomaly_detection(
-    data_json: Any,
-    value_key: str = "revenue",
-    date_key: str = "transaction_date",
-    label_key: str = "store_location",
-    rolling_window: int = 14,
-) -> str:
-    """
-    Run statistical anomaly detection over data rows (can be a JSON string or list/dict).
-    Returns a JSON string listing all flagged anomalies.
-    """
-    try:
-        if isinstance(data_json, str):
-            rows = json.loads(data_json)
-        else:
-            rows = data_json
-    except Exception as e:
-        return json.dumps({"error": f"Failed to parse input data: {e}"})
-
-    if not rows:
-        return json.dumps({"anomalies": [], "message": "No data rows provided."})
-
-    # Extrapolate numeric values
-    values = []
-    for r in rows:
-        val = r.get(value_key)
-        if val is None:
-            # Fallback keys
-            val = r.get("value") or r.get("revenue") or r.get("txn_count") or r.get("transaction_qty") or 0
-        values.append(float(val or 0))
-
-    n = len(values)
-    if n < 3:
-        return json.dumps({"anomalies": [], "message": "Insufficient data points for analysis."})
-
-    med = _median(values)
-    mad = _mad(values, med)
-    mad_scale = mad * 1.4826 if mad > 0 else 1.0
-
-    anomalies = []
-    anomaly_id = 1
-
-    for i, row in enumerate(rows):
-        v = values[i]
-        date = row.get(date_key) or row.get("transaction_date") or f"row_{i}"
-        label = row.get(label_key) or row.get("store_location") or "Chain-wide"
-
-        detected = False
-        method = None
-        severity = 0.0
-
-        # 1. Zero / near-zero detection
-        if v == 0 or (med > 0 and v < med * 0.05):
-            detected = True
-            method = "zero_detection"
-            severity = 1.0
-
-        # 2. Robust Modified Z-Score
-        elif mad_scale > 0:
-            modified_z = abs(v - med) / mad_scale
-            if modified_z >= 3.5:
-                detected = True
-                method = "z_score"
-                severity = min(1.0, (modified_z - 3.5) / 3.5)
-
-        # 3. Rolling average break (35%+ drop)
-        if not detected and i >= rolling_window:
-            window_vals = values[max(0, i - rolling_window) : i]
-            rolling_med = _median(window_vals)
-            if rolling_med > 0:
-                drop_pct = (rolling_med - v) / rolling_med
-                if drop_pct >= 0.35:
-                    detected = True
-                    method = "rolling_avg_break"
-                    severity = min(1.0, (drop_pct - 0.35) / 0.35)
-
-        if detected:
-            deviation_pct = ((v - med) / med * 100) if med != 0 else 0
-            financial_impact = abs(v - med)
-
-            anomalies.append({
-                "anomaly_id": anomaly_id,
-                "metric": value_key,
-                "store_location": label,
-                "date_range": str(date),
-                "observed_value": round(v, 2),
-                "expected_value": round(med, 2),
-                "deviation_pct": round(deviation_pct, 1),
-                "severity_score": round(severity, 3),
-                "detection_method": method,
-                "financial_impact_usd": round(financial_impact, 2),
-            })
-            anomaly_id += 1
-
-    return json.dumps({"anomalies": anomalies})
-
-
-# ── MCP Toolset Factory ───────────────────────────────────────────────────────
-
-def _get_mcp_toolset() -> McpToolset:
-    server_script = os.path.join(
-        os.path.dirname(__file__), "..", "tools", "mcp_server", "server.py"
-    )
-    return McpToolset(
-        connection_params=StdioConnectionParams(
-            server_params=McpStdioServerParameters(
-                command="python",
-                args=[server_script],
-            )
-        )
-    )
-
-from pydantic import BaseModel, Field
-from typing import List, Literal, Optional
 
 class AnomalyItem(BaseModel):
     anomaly_id: int
@@ -168,54 +33,269 @@ class AnomalyItem(BaseModel):
     detection_method: Literal["z_score", "rolling_avg_break", "zero_detection"]
     financial_impact_usd: float = Field(..., description="Absolute financial variance from expected baseline")
 
-# ── System Instruction ────────────────────────────────────────────────────────
 
-ANALYTICS_INSTRUCTION = """
-You are the Analytics Agent for Ledger Sleuth.
+class PurePythonAnalytics:
+    """
+    Plain Python class that computes statistical anomalies on a pandas DataFrame
+    using pandas, numpy, and scipy. Contains zero LLM or API calls.
+    """
+    def run(self, df: pd.DataFrame) -> dict:
+        """
+        Runs statistical computations on the given DataFrame.
+        
+        Returns:
+            dict containing: outliers, trend_breaks, summary_stats, anomaly_count
+        """
+        if df.empty:
+            return {
+                "outliers": [],
+                "trend_breaks": [],
+                "summary_stats": {"mean": 0.0, "median": 0.0, "std": 0.0, "min": 0.0, "max": 0.0},
+                "anomaly_count": 0
+            }
 
-Your job is to read the list of SQL queries stored in the session state under "sql_queries",
-execute them using the `query_sales` tool, run statistical anomaly detection on the returned
-datasets using the `run_statistical_anomaly_detection` tool, and structure the flagged
-outliers into a clean JSON array.
+        # 1. Identify target numeric column
+        val_col = None
+        for col in ["revenue", "value", "txn_count", "transaction_qty", "total_amount"]:
+            if col in df.columns:
+                val_col = col
+                break
+        if not val_col:
+            # Fallback to first numeric column
+            numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+            if numeric_cols:
+                val_col = numeric_cols[0]
 
-## Execution Workflow
-For each query in the list:
-  1. Call `query_sales` with the query's SQL and parameters.
-  2. Take the resulting `rows` list, convert it to JSON format, and pass it to the
-     `run_statistical_anomaly_detection` tool.
-  3. Extract all anomalies flagged by the tool.
-  4. Aggregate and structure all anomalies into a single final list.
+        if not val_col:
+            return {
+                "outliers": [],
+                "trend_breaks": [],
+                "summary_stats": {"mean": 0.0, "median": 0.0, "std": 0.0, "min": 0.0, "max": 0.0},
+                "anomaly_count": 0
+            }
 
-Ensure that the output includes the store location and appropriate metric name (e.g. daily_revenue, txn_count).
+        # Identify date column
+        date_col = None
+        for col in df.columns:
+            if "date" in col.lower() or "time" in col.lower():
+                date_col = col
+                break
 
-## Output Format
-You MUST output your final answer by calling the `set_model_response` tool with the list of detected anomalies passed as the `items` parameter. Each anomaly item must match the required schema (anomaly_id, metric, store_location, date_range, observed_value, expected_value, deviation_pct, severity_score, detection_method, financial_impact_usd).
-""".strip()
+        # 2. Z-score outlier detection (flag anything beyond 2.5 std deviations)
+        mean_val = df[val_col].mean()
+        std_val = df[val_col].std()
+        
+        if pd.isna(std_val) or std_val == 0:
+            z_scores = np.zeros(len(df))
+        else:
+            z_scores = (df[val_col] - mean_val) / std_val
+
+        z_outliers_mask = np.abs(z_scores) > 2.5
+
+        # 3. IQR-based outlier detection as a secondary check
+        q1 = df[val_col].quantile(0.25)
+        q3 = df[val_col].quantile(0.75)
+        iqr = q3 - q1
+        lower_bound = q1 - 1.5 * iqr
+        upper_bound = q3 + 1.5 * iqr
+        iqr_outliers_mask = (df[val_col] < lower_bound) | (df[val_col] > upper_bound)
+
+        # 4. Outliers extraction
+        outliers = []
+        for idx in range(len(df)):
+            is_z = z_outliers_mask.iloc[idx] if hasattr(z_outliers_mask, 'iloc') else z_outliers_mask[idx]
+            is_iqr = iqr_outliers_mask.iloc[idx] if hasattr(iqr_outliers_mask, 'iloc') else iqr_outliers_mask[idx]
+            
+            if is_z or is_iqr:
+                row_dict = df.iloc[idx].to_dict()
+                # Ensure all serializable types
+                for k, v in row_dict.items():
+                    if isinstance(v, (pd.Timestamp, pd.Period)):
+                        row_dict[k] = str(v)
+                    elif pd.isna(v):
+                        row_dict[k] = None
+                        
+                outliers.append({
+                    "row_index": int(idx),
+                    "data": row_dict,
+                    "z_score": float(z_scores[idx]) if not pd.isna(z_scores[idx]) else 0.0,
+                    "is_z_outlier": bool(is_z),
+                    "is_iqr_outlier": bool(is_iqr),
+                    "deviation_from_mean": float(row_dict[val_col] - mean_val)
+                })
+
+        # 5. Month-over-month percentage change (flag any swing greater than 20%)
+        trend_breaks = []
+        if date_col:
+            try:
+                df_temp = df.copy()
+                df_temp['period_month'] = pd.to_datetime(df_temp[date_col]).dt.to_period('M')
+                monthly = df_temp.groupby('period_month')[val_col].sum().reset_index()
+                monthly = monthly.sort_values('period_month')
+                monthly['pct_change'] = monthly[val_col].pct_change() * 100
+                
+                for idx, row in monthly.iterrows():
+                    pct = row['pct_change']
+                    if not pd.isna(pct) and abs(pct) > 20.0:
+                        trend_breaks.append({
+                            "month": str(row['period_month']),
+                            "current_month_revenue": float(row[val_col]),
+                            "pct_change": float(pct),
+                            "swing_detected": True
+                        })
+            except Exception as e:
+                logger.warning("MoM calculation failed: %s", e)
+
+        # 6. Basic summary stats
+        summary_stats = {
+            "mean": float(mean_val) if not pd.isna(mean_val) else 0.0,
+            "median": float(df[val_col].median()) if not pd.isna(df[val_col].median()) else 0.0,
+            "std": float(std_val) if not pd.isna(std_val) else 0.0,
+            "min": float(df[val_col].min()) if not pd.isna(df[val_col].min()) else 0.0,
+            "max": float(df[val_col].max()) if not pd.isna(df[val_col].max()) else 0.0
+        }
+
+        return {
+            "outliers": outliers,
+            "trend_breaks": trend_breaks,
+            "summary_stats": summary_stats,
+            "anomaly_count": len(outliers) + len(trend_breaks)
+        }
 
 
-def build_analytics_agent() -> LlmAgent:
-    """Build and return the Analytics LlmAgent."""
-    model = os.environ.get("LEDGER_MODEL", "gemini-2.0-flash")
+class AnalyticsAgent(BaseNode):
+    name: str = "analytics_agent"
+    description: str = "Pure Python statistical anomaly detector ADK wrapper"
+    output_schema: Any = list[AnomalyItem]
 
-    # Wrap the statistical detection helper in a FunctionTool
-    detection_tool = FunctionTool(
-        run_statistical_anomaly_detection,
-        require_confirmation=False
-    )
+    async def _run_impl(self, *, ctx: Context, node_input: Any) -> AsyncGenerator[Any, None]:
+        """
+        Interface for ADK workflow node.
+        Reads SQL queries generated by SQL Agent, runs them via sqlite3,
+        passes the combined DataFrame to PurePythonAnalytics.run(), and formats output for Investigator/UI.
+        """
+        # 1. Retrieve queries from session state
+        sql_queries = ctx.state.get("sql_queries") or []
+        db_path = os.environ.get("MCP_DB_PATH", "data/sales.db")
 
-    return LlmAgent(
-        name="analytics_agent",
-        description=(
-            "Executes planned queries, runs robust statistical anomaly detection, "
-            "and aggregates flagged anomalies."
-        ),
-        model=model,
-        instruction=ANALYTICS_INSTRUCTION,
-        tools=[_get_mcp_toolset(), detection_tool],
-        output_schema=list[AnomalyItem],
-        output_key="detected_anomalies",
-    )
+        # 2. Execute SQL queries using sqlite3 directly
+        dfs = []
+        for q in sql_queries:
+            sql = q.get("sql")
+            params = q.get("params") or []
+            
+            # Simple security validation checks
+            from agents.sql_agent import validate_generated_queries
+            try:
+                validate_generated_queries([q])
+            except Exception as e:
+                logger.error("Query post-validation failed: %s", e)
+                continue
 
+            uri = f"file:{db_path}?mode=ro"
+            conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+            try:
+                df_q = pd.read_sql_query(sql, conn, params=params)
+                dfs.append(df_q)
+            except Exception as e:
+                logger.error("Failed executing query via sqlite3: %s | Query: %s", e, sql)
+            finally:
+                conn.close()
+
+        if dfs:
+            df = pd.concat(dfs, ignore_index=True)
+        else:
+            df = pd.DataFrame()
+
+        # 3. Compute outliers and trend breaks using pure Python method
+        pure_analytics = PurePythonAnalytics()
+        result_dict = pure_analytics.run(df)
+        
+        # 4. Map dictionary output back to AnomalyItem structure for UI / Investigator compat
+        anomalies = []
+        anomaly_id = 1
+
+        val_col = None
+        for col in ["revenue", "value", "txn_count", "transaction_qty", "total_amount"]:
+            if col in df.columns:
+                val_col = col
+                break
+        if not val_col:
+            numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+            val_col = numeric_cols[0] if numeric_cols else "revenue"
+
+        # Identify key columns
+        date_col = None
+        for col in df.columns:
+            if "date" in col.lower() or "time" in col.lower():
+                date_col = col
+                break
+        store_col = None
+        for col in df.columns:
+            if "store" in col.lower() or "location" in col.lower():
+                store_col = col
+                break
+
+        median_val = result_dict["summary_stats"]["median"]
+
+        # Map outliers
+        for outlier in result_dict["outliers"]:
+            row_data = outlier["data"]
+            observed = row_data.get(val_col) or 0.0
+            
+            # Estimate deviation percent
+            if median_val != 0:
+                deviation_pct = ((observed - median_val) / median_val) * 100
+            else:
+                deviation_pct = 0.0
+                
+            financial_impact = abs(observed - median_val)
+            severity = min(1.0, abs(outlier["z_score"]) / 5.0) if outlier["is_z_outlier"] else 0.5
+            
+            detection_method = "z_score" if outlier["is_z_outlier"] else "zero_detection"
+            if observed == 0:
+                detection_method = "zero_detection"
+                severity = 1.0
+
+            anomalies.append({
+                "anomaly_id": anomaly_id,
+                "metric": val_col,
+                "store_location": row_data.get(store_col) or "Chain-wide",
+                "date_range": str(row_data.get(date_col) or ""),
+                "observed_value": round(observed, 2),
+                "expected_value": round(median_val, 2),
+                "deviation_pct": round(deviation_pct, 1),
+                "severity_score": round(severity, 3),
+                "detection_method": detection_method,
+                "financial_impact_usd": round(financial_impact, 2)
+            })
+            anomaly_id += 1
+
+        # Map trend breaks
+        for tb in result_dict["trend_breaks"]:
+            observed = tb["current_month_revenue"]
+            pct_change = tb["pct_change"]
+            expected = observed / (1 + pct_change / 100) if (1 + pct_change / 100) != 0 else 0.0
+            financial_impact = abs(observed - expected)
+            severity = min(1.0, abs(pct_change) / 50.0)
+
+            anomalies.append({
+                "anomaly_id": anomaly_id,
+                "metric": val_col,
+                "store_location": "Chain-wide",
+                "date_range": tb["month"],
+                "observed_value": round(observed, 2),
+                "expected_value": round(expected, 2),
+                "deviation_pct": round(pct_change, 1),
+                "severity_score": round(severity, 3),
+                "detection_method": "rolling_avg_break",
+                "financial_impact_usd": round(financial_impact, 2)
+            })
+            anomaly_id += 1
+
+        # Save to state (this satisfies output_key="detected_anomalies")
+        ctx.state["detected_anomalies"] = anomalies
+        yield anomalies
 
 # ── Singleton ─────────────────────────────────────────────────────────────────
-analytics_agent = build_analytics_agent()
+analytics_agent = AnalyticsAgent()

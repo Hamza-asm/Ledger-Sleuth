@@ -46,6 +46,16 @@ Return ONLY the formatted Markdown text. Do not wrap the response in a json enve
 """.strip()
 
 
+from google.adk.workflow import RetryConfig
+
+retry_cfg = RetryConfig(
+    max_attempts=3,
+    initial_delay=30.0,
+    max_delay=90.0,
+    backoff_factor=2.0,
+    jitter=0.5
+)
+
 def build_report_agent() -> LlmAgent:
     """Build and return the Report LlmAgent."""
     model = os.environ.get("LEDGER_MODEL", "gemini-2.0-flash")
@@ -59,6 +69,7 @@ def build_report_agent() -> LlmAgent:
         model=model,
         instruction=REPORT_INSTRUCTION,
         output_key="report",  # Final output stored in session state
+        retry_config=retry_cfg,
     )
 
 
