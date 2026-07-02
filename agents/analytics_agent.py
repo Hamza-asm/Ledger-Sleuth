@@ -176,13 +176,127 @@ class AnalyticsAgent(BaseNode):
         """
         # 1. Retrieve queries from session state
         sql_queries = ctx.state.get("sql_queries") or []
+        from pydantic import BaseModel
+        if isinstance(sql_queries, BaseModel):
+            sql_queries = sql_queries.model_dump()
+        if isinstance(sql_queries, str):
+            try:
+                sql_queries = json.loads(sql_queries)
+            except json.JSONDecodeError:
+                sql_queries = []
+        if isinstance(sql_queries, dict):
+            sql_queries = sql_queries.get("queries") or sql_queries.get("items") or []
+
+        # Normalize items to dicts
+        normalized_queries = []
+        for q in sql_queries:
+            if isinstance(q, BaseModel):
+                normalized_queries.append(q.model_dump())
+            elif isinstance(q, dict):
+                normalized_queries.append(q)
+            else:
+                try:
+                    normalized_queries.append(dict(q))
+                except Exception:
+                    pass
+        sql_queries = normalized_queries
+        logger.info("Normalized sql_queries: %s", sql_queries)
         db_path = os.environ.get("MCP_DB_PATH", "data/sales.db")
+
+        # 1.5 Retrieve task plan and map step_id to filters
+        task_plan = ctx.state.get("task_plan") or {}
+        from pydantic import BaseModel as PydanticBaseModel
+        if isinstance(task_plan, PydanticBaseModel):
+            task_plan = task_plan.model_dump()
+        if isinstance(task_plan, str):
+            try:
+                task_plan = json.loads(task_plan)
+            except Exception:
+                task_plan = {}
+        
+        steps_filters = {}
+        if isinstance(task_plan, dict):
+            steps = task_plan.get("steps") or []
+            for step in steps:
+                s_id = step.get("step_id")
+                filters = step.get("filters") or {}
+                if s_id is not None:
+                    steps_filters[s_id] = filters
 
         # 2. Execute SQL queries using sqlite3 directly
         dfs = []
+        def _flatten_params(params_input: Any) -> list:
+            if not params_input:
+                return []
+            if isinstance(params_input, str):
+                try:
+                    import ast
+                    parsed = ast.literal_eval(params_input)
+                    if isinstance(parsed, (list, dict)):
+                        params_input = parsed
+                except Exception:
+                    try:
+                        params_input = json.loads(params_input)
+                    except Exception:
+                        if "," in params_input:
+                            return [p.strip().strip("'\"") for p in params_input.split(",")]
+                        return [params_input]
+
+            flat = []
+            def recurse(item):
+                if isinstance(item, dict):
+                    # Check if it has a 'value' or 'val' key representing the payload
+                    val_keys = [k for k in item if str(k).lower().strip() in ("value", "val")]
+                    if val_keys:
+                        for vk in val_keys:
+                            recurse(item[vk])
+                    else:
+                        _KNOWN_METADATA_KEYS = {
+                            "store_id", "store_location", "date_from", "date_to",
+                            "product_category", "product_type", "step_id", "description",
+                            "sql", "params", "result_alias", "granularity", "action", "target_metric", "type"
+                        }
+                        for k, v in item.items():
+                            if str(k).lower().strip() not in _KNOWN_METADATA_KEYS:
+                                recurse(k)
+                            recurse(v)
+                elif isinstance(item, (list, tuple, set)):
+                    for sub in item:
+                        recurse(sub)
+                elif item is not None and item != "":
+                    flat.append(str(item))
+
+            recurse(params_input)
+            return flat
+
+        dfs = []
         for q in sql_queries:
             sql = q.get("sql")
-            params = q.get("params") or []
+            params = _flatten_params(q.get("params"))
+            
+            # Resolve placeholders using step filters
+            step_id = q.get("step_id")
+            filters = steps_filters.get(step_id) or {}
+            resolved_params = []
+            for p in params:
+                p_str = str(p).strip()
+                if p_str.startswith("$") or (p_str.startswith("{") and p_str.endswith("}")):
+                    key = p_str.strip("${}")
+                    if key in filters and filters[key] is not None:
+                        resolved_params.append(str(filters[key]))
+                    elif key == "store_id" and "store_id" in filters:
+                        resolved_params.append(str(filters["store_id"]))
+                    elif key == "store_location" and "store_location" in filters:
+                        resolved_params.append(str(filters["store_location"]))
+                    elif key == "date_from" and "date_from" in filters:
+                        resolved_params.append(str(filters["date_from"]))
+                    elif key == "date_to" and "date_to" in filters:
+                        resolved_params.append(str(filters["date_to"]))
+                    else:
+                        resolved_params.append(p)
+                else:
+                    resolved_params.append(p)
+            params = resolved_params
             
             # Simple security validation checks
             from agents.sql_agent import validate_generated_queries
@@ -202,96 +316,113 @@ class AnalyticsAgent(BaseNode):
             finally:
                 conn.close()
 
-        if dfs:
-            df = pd.concat(dfs, ignore_index=True)
-        else:
-            df = pd.DataFrame()
-
-        # 3. Compute outliers and trend breaks using pure Python method
-        pure_analytics = PurePythonAnalytics()
-        result_dict = pure_analytics.run(df)
-        
-        # 4. Map dictionary output back to AnomalyItem structure for UI / Investigator compat
         anomalies = []
         anomaly_id = 1
+        pure_analytics = PurePythonAnalytics()
 
-        val_col = None
-        for col in ["revenue", "value", "txn_count", "transaction_qty", "total_amount"]:
-            if col in df.columns:
-                val_col = col
-                break
-        if not val_col:
-            numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
-            val_col = numeric_cols[0] if numeric_cols else "revenue"
+        for df_q in dfs:
+            if df_q is None or df_q.empty:
+                continue
 
-        # Identify key columns
-        date_col = None
-        for col in df.columns:
-            if "date" in col.lower() or "time" in col.lower():
-                date_col = col
-                break
-        store_col = None
-        for col in df.columns:
-            if "store" in col.lower() or "location" in col.lower():
-                store_col = col
-                break
+            # Run analytics on this query's dataframe separately to avoid granularity dilution
+            result_dict = pure_analytics.run(df_q)
 
-        median_val = result_dict["summary_stats"]["median"]
+            val_col = None
+            for col in ["revenue", "value", "txn_count", "transaction_qty", "total_amount"]:
+                if col in df_q.columns:
+                    val_col = col
+                    break
+            if not val_col:
+                numeric_cols = df_q.select_dtypes(include=[np.number]).columns.tolist()
+                val_col = numeric_cols[0] if numeric_cols else "revenue"
 
-        # Map outliers
-        for outlier in result_dict["outliers"]:
-            row_data = outlier["data"]
-            observed = row_data.get(val_col) or 0.0
-            
-            # Estimate deviation percent
-            if median_val != 0:
-                deviation_pct = ((observed - median_val) / median_val) * 100
-            else:
-                deviation_pct = 0.0
+            # Identify key columns
+            date_col = None
+            for col in df_q.columns:
+                if "date" in col.lower() or "time" in col.lower():
+                    date_col = col
+                    break
+            store_col = None
+            for col in df_q.columns:
+                if "store" in col.lower() or "location" in col.lower():
+                    store_col = col
+                    break
+
+            median_val = result_dict["summary_stats"]["median"]
+
+            # Map outliers
+            for outlier in result_dict["outliers"]:
+                row_data = outlier["data"]
+                observed = row_data.get(val_col) or 0.0
                 
-            financial_impact = abs(observed - median_val)
-            severity = min(1.0, abs(outlier["z_score"]) / 5.0) if outlier["is_z_outlier"] else 0.5
-            
-            detection_method = "z_score" if outlier["is_z_outlier"] else "zero_detection"
-            if observed == 0:
-                detection_method = "zero_detection"
-                severity = 1.0
+                # Estimate deviation percent
+                if median_val != 0:
+                    deviation_pct = ((observed - median_val) / median_val) * 100
+                else:
+                    deviation_pct = 0.0
+                    
+                financial_impact = abs(observed - median_val)
+                severity = min(1.0, abs(outlier["z_score"]) / 5.0) if outlier["is_z_outlier"] else 0.5
+                
+                detection_method = "z_score" if outlier["is_z_outlier"] else "zero_detection"
+                if observed == 0:
+                    detection_method = "zero_detection"
+                    severity = 1.0
 
-            anomalies.append({
-                "anomaly_id": anomaly_id,
-                "metric": val_col,
-                "store_location": row_data.get(store_col) or "Chain-wide",
-                "date_range": str(row_data.get(date_col) or ""),
-                "observed_value": round(observed, 2),
-                "expected_value": round(median_val, 2),
-                "deviation_pct": round(deviation_pct, 1),
-                "severity_score": round(severity, 3),
-                "detection_method": detection_method,
-                "financial_impact_usd": round(financial_impact, 2)
-            })
-            anomaly_id += 1
+                anomalies.append({
+                    "anomaly_id": anomaly_id,
+                    "metric": val_col,
+                    "store_location": row_data.get(store_col) or "Chain-wide",
+                    "date_range": str(row_data.get(date_col) or ""),
+                    "observed_value": round(observed, 2),
+                    "expected_value": round(median_val, 2),
+                    "deviation_pct": round(deviation_pct, 1),
+                    "severity_score": round(severity, 3),
+                    "detection_method": detection_method,
+                    "financial_impact_usd": round(financial_impact, 2)
+                })
+                anomaly_id += 1
 
-        # Map trend breaks
-        for tb in result_dict["trend_breaks"]:
-            observed = tb["current_month_revenue"]
-            pct_change = tb["pct_change"]
-            expected = observed / (1 + pct_change / 100) if (1 + pct_change / 100) != 0 else 0.0
-            financial_impact = abs(observed - expected)
-            severity = min(1.0, abs(pct_change) / 50.0)
+            # Map trend breaks
+            for tb in result_dict["trend_breaks"]:
+                observed = tb["current_month_revenue"]
+                pct_change = tb["pct_change"]
+                expected = observed / (1 + pct_change / 100) if (1 + pct_change / 100) != 0 else 0.0
+                financial_impact = abs(observed - expected)
+                severity = min(1.0, abs(pct_change) / 50.0)
 
-            anomalies.append({
-                "anomaly_id": anomaly_id,
-                "metric": val_col,
-                "store_location": "Chain-wide",
-                "date_range": tb["month"],
-                "observed_value": round(observed, 2),
-                "expected_value": round(expected, 2),
-                "deviation_pct": round(pct_change, 1),
-                "severity_score": round(severity, 3),
-                "detection_method": "rolling_avg_break",
-                "financial_impact_usd": round(financial_impact, 2)
-            })
-            anomaly_id += 1
+                anomalies.append({
+                    "anomaly_id": anomaly_id,
+                    "metric": val_col,
+                    "store_location": "Chain-wide",
+                    "date_range": tb["month"],
+                    "observed_value": round(observed, 2),
+                    "expected_value": round(expected, 2),
+                    "deviation_pct": round(pct_change, 1),
+                    "severity_score": round(severity, 3),
+                    "detection_method": "rolling_avg_break",
+                    "financial_impact_usd": round(financial_impact, 2)
+                })
+                anomaly_id += 1
+
+        # Deduplicate final anomalies list
+        seen_anomalies = set()
+        unique_anomalies = []
+        for anomaly in anomalies:
+            key = (
+                anomaly["metric"],
+                anomaly["store_location"],
+                anomaly["date_range"],
+                anomaly["observed_value"]
+            )
+            if key not in seen_anomalies:
+                seen_anomalies.add(key)
+                unique_anomalies.append(anomaly)
+        anomalies = unique_anomalies
+
+        # Cap to top 10 anomalies by severity so the Investigator context stays small
+        anomalies.sort(key=lambda a: a["severity_score"], reverse=True)
+        anomalies = anomalies[:10]
 
         # Save to state (this satisfies output_key="detected_anomalies")
         ctx.state["detected_anomalies"] = anomalies

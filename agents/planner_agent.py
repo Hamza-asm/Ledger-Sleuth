@@ -127,7 +127,8 @@ def build_planner_agent() -> LlmAgent:
     Build and return the configured Planner LlmAgent.
     Uses output_key to store the structured plan in session state.
     """
-    model = os.environ.get("LEDGER_MODEL", "gemini-2.0-flash")
+    from agents.model_factory import build_model
+    model = build_model()
 
     return LlmAgent(
         name="planner_agent",

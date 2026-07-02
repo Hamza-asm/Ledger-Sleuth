@@ -25,7 +25,7 @@ from pydantic import BaseModel
 # Ensure project root is in path
 sys.path.insert(0, os.path.dirname(__file__))
 
-from agents.orchestrator import LedgerSleuthAuditor
+from agents.orchestrator import LedgerSleuthAuditor, TransientModelError
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -41,7 +41,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -69,10 +69,11 @@ async def run_audit(req: AuditRequest):
             status_code=500,
             detail="Database or Auditor not initialized. Make sure sales.db is seeded."
         )
-    if not os.environ.get("GOOGLE_API_KEY"):
+    using_ollama = os.environ.get("LEDGER_MODEL", "").startswith("ollama/")
+    if not using_ollama and not os.environ.get("GOOGLE_API_KEY"):
         raise HTTPException(
             status_code=400,
-            detail="API Key missing: Please configure GOOGLE_API_KEY."
+            detail="API Key missing: Please configure GOOGLE_API_KEY (not needed when using Ollama)."
         )
     try:
         results = await auditor.run_audit(req.query)
@@ -80,6 +81,10 @@ async def run_audit(req: AuditRequest):
     except ValueError as e:
         # Caught prompt injection or query length exceptions
         raise HTTPException(status_code=400, detail=str(e))
+    except TransientModelError as e:
+        # Gemini backend overloaded — client should retry later
+        logger.warning("Transient model error surfaced to client: %s", e)
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         logger.error("Audit runtime exception: %s", e, exc_info=True)
         raise HTTPException(status_code=500, detail=f"Audit execution failed: {str(e)}")
