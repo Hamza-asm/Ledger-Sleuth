@@ -1,6 +1,6 @@
 <div align="center">
   <!-- TODO: Add your project thumbnail image below -->
-  <img src="placeholder_image.png" alt="Ledger Sleuth Thumbnail" width="100%" style="border-radius: 8px;">
+  <img src="assets/images/placeholder_image.png" alt="Ledger Sleuth Thumbnail" width="100%" style="border-radius: 8px;">
   <br><br>
 
   <h1>🕵️‍♂️ Ledger Sleuth</h1>
