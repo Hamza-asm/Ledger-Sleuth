@@ -17,7 +17,7 @@
 ---
 
 ## 🏆 Kaggle Capstone Project: Agents for Business Track
-This project was developed for **Kaggle's AI Agents: Intensive Vibe Coding Capstone Project**. It demonstrates a real-world, enterprise-grade multi-agent architecture built to solve complex business financial analysis problems using the tools, SDKs, and techniques (Google ADK, MCP, Gemini) taught during the course.
+This project was developed for **Kaggle's AI Agents: Intensive Vibe Coding Capstone Project**. We have chosen to submit this project under the **Agents for Business** track, as it demonstrates a real-world, enterprise-grade multi-agent architecture built to solve complex business financial analysis problems using the tools, SDKs, and techniques (Google ADK, MCP, Gemini) taught during the course.
 
 ## 🚨 The Problem
 Traditional business intelligence dashboards are static. When a company experiences a sudden 15% dip in revenue or an anomalous spike in returns, a dashboard can only show *what* happened, not *why* it happened. Human analysts must then spend hours running SQL queries, cross-referencing tables, and hunting for root causes. This manual forensic auditing is slow, expensive, and prone to missing subtle correlations.
