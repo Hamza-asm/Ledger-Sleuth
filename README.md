@@ -3,7 +3,7 @@
   <img src="assets/images/placeholder_image.png" alt="Ledger Sleuth Thumbnail" width="100%" style="border-radius: 8px;">
   <br><br>
 
-  <h1>🕵️‍♂️ Ledger Sleuth</h1>
+  <h1>Ledger Sleuth</h1>
   <p><b>Multi-Agent Forensic Audit System for Business Sales Data</b></p>
   
   [![Google ADK 2.0](https://img.shields.io/badge/Google_ADK-2.0-blue.svg?logo=google)](https://github.com/google/agent-development-kit)
