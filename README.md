@@ -1,6 +1,6 @@
 <div align="center">
   <!-- TODO: Add your project thumbnail image below -->
-  <img src="assets/images/placeholder_image.png" alt="Ledger Sleuth Thumbnail" width="100%" style="border-radius: 8px;">
+  <img src="assets/images/AuditReport.png" alt="Ledger Sleuth Thumbnail" width="100%" style="border-radius: 8px;">
   <br><br>
 
   <h1>Ledger Sleuth</h1>
@@ -12,6 +12,7 @@
   [![MCP Ready](https://img.shields.io/badge/Protocol-MCP-orange.svg)]()
   [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB.svg?logo=python&logoColor=white)]()
   [![Cloud Run](https://img.shields.io/badge/Deployed_on-Cloud_Run-4285F4.svg?logo=google-cloud&logoColor=white)]()
+  [![agents-cli](https://img.shields.io/badge/CLI-agents--cli-blue)]()
 
 </div>
 
@@ -55,7 +56,7 @@ Ledger Sleuth relies on a specialized **5-Agent Graph Workflow** orchestrated by
 
 1. **Planner Agent:** Parses user queries and decomposes them into a step-by-step JSON execution plan.
 2. **SQL Agent:** Analyzes the database schema and writes deterministic, sanitized SQL queries based on the plan.
-3. **Analytics Agent:** Executes the SQL via an **MCP (Model Context Protocol)** tool, reads the raw data, and flags statistical anomalies (outliers, trend breaks).
+3. **Analytics Agent:** Receives raw query results and flags statistical anomalies using pure Python (pandas, numpy, scipy) — z-score outlier detection, IQR analysis, and month-over-month trend breaks. Zero LLM calls.
 4. **Investigator Agent:** Takes the flagged anomalies and cross-references them against other tables (looping back to the MCP tool) to build a root-cause hypothesis.
 5. **Report Agent:** Synthesizes the findings into a clean, executive markdown report ranked by financial impact.
 
@@ -77,6 +78,9 @@ graph TD
 * **Agent Framework:** Google ADK 2.0 (Graph-based orchestration)
 * **LLM:** Gemini 2.5 Flash (via Vertex AI)
 * **Tools Protocol:** Model Context Protocol (MCP) for secure database access
+* **Dataset:** Coffee Shop Sales (Kaggle Public Dataset) — converted to SQLite via scripts/seed_db.py
+* **IDE:** Antigravity (Agentic development environment)
+* **CLI:** agents-cli (Scaffold, run, and deploy)
 * **Database:** SQLite (Bundled read-only containerized DB)
 * **Frontend:** Custom HTML/Vanilla JS with Tailwind CSS aesthetics
 * **Backend:** FastAPI
