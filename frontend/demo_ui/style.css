@@ -296,6 +296,8 @@ body {
     box-shadow: var(--shadow-lg);
     position: relative;
     min-height: 500px;
+    overflow-y: auto;
+    max-height: calc(100vh - 240px);
 }
 
 .tab-pane {
@@ -525,14 +527,18 @@ body {
 }
 
 .code-trace-item pre {
-    background-color: #030712;
+    background-color: #1e293b;
     border-radius: 4px;
     padding: 12px;
     overflow-x: auto;
+    overflow-y: visible;
+    white-space: pre-wrap;
+    word-break: break-all;
     font-family: var(--font-mono);
-    font-size: 0.8rem;
-    color: #38bdf8;
+    font-size: 0.85rem;
+    color: #f8fafc;
     margin-bottom: 8px;
+    max-width: 100%;
 }
 
 .code-trace-item .params {

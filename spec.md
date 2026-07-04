@@ -31,7 +31,7 @@ Five agents, orchestrated as an ADK 2.0 graph workflow.
 - **Agent framework:** Google ADK 2.0 (graph-based workflow API)
 - **Tooling/CLI:** `agents-cli` (scaffold, install, lint, playground, eval, deploy)
 - **IDE:** Antigravity (agentic IDE, drives scaffolding and code generation via prompts)
-- **LLM:** Gemini (via AI Studio free-tier API key, or Vertex AI if using `gcloud` ADC)
+- **LLM:** Gemini (via Vertex AI if using `gcloud` ADC)
 - **Database:** SQLite (`sales.db`) — bundled read-only inside the Cloud Run container image. Since the dataset is static (no live writes during operation), each container instance ships with its own copy of the seeded DB, avoiding the persistence/concurrency issues SQLite would normally have on stateless Cloud Run instances. No external DB licensing or hosting cost.
 - **MCP layer:**
   - Custom `business-data-mcp` server exposing tools: `query_sales`, `get_anomaly_baseline`, `get_table_schema`

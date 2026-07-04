@@ -80,7 +80,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // --- Renderer ---
     function renderResults(data) {
         // 1. Render Markdown Report
         if (data.report) {
@@ -90,24 +89,56 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         // 2. Render Investigator Findings
-        const invAnomalies = data.investigated_anomalies || [];
+        // Backend can return: array of anomaly objects, a dict {tool_calls:[...]}, or a raw string
+        const rawInv = data.investigated_anomalies;
+        let invAnomalies = [];
+        let invRawFallback = null;
+
+        if (Array.isArray(rawInv) && rawInv.length > 0) {
+            // Check if array items look like proper anomaly objects (have anomaly_id or root_cause_hypothesis)
+            const firstItem = rawInv[0];
+            if (firstItem && (firstItem.anomaly_id !== undefined || firstItem.root_cause_hypothesis !== undefined)) {
+                invAnomalies = rawInv;
+            } else {
+                // Array of something else — show as raw JSON
+                invRawFallback = rawInv;
+            }
+        } else if (rawInv && typeof rawInv === 'object') {
+            // Dict shape (e.g. {tool_calls: [...]} from local model) — show as trace
+            invRawFallback = rawInv;
+        } else if (typeof rawInv === 'string' && rawInv.trim().length > 0) {
+            invRawFallback = rawInv;
+        }
+
         if (invAnomalies.length > 0) {
             investigatorView.innerHTML = invAnomalies.map(a => {
-                const confClass = `confidence-${a.confidence.toLowerCase()}`;
+                const conf = (a.confidence || 'medium').toLowerCase();
+                const confClass = `confidence-${conf}`;
                 return `
                     <div class="investigation-card">
                         <h4>Anomaly #${a.anomaly_id} — ${a.store_location || 'Chain-wide'}</h4>
                         <div class="investigation-meta">
-                            Metric: <b>${a.metric}</b> | Date: <b>${a.date_range}</b> | Deviation: <b>${a.deviation_pct}%</b>
+                            Metric: <b>${a.metric || '—'}</b> | Date: <b>${a.date_range || '—'}</b> | Deviation: <b>${a.deviation_pct || 0}%</b>
                         </div>
-                        <p class="cause"><b>Root Cause Hypothesis:</b> ${a.root_cause_hypothesis}</p>
+                        <p class="cause"><b>Root Cause Hypothesis:</b> ${a.root_cause_hypothesis || 'No hypothesis generated.'}</p>
                         <ul>
                             ${(a.evidence || []).map(e => `<li>${e}</li>`).join("")}
                         </ul>
-                        <span class="confidence-indicator ${confClass}">Confidence: ${a.confidence}</span>
+                        <span class="confidence-indicator ${confClass}">Confidence: ${a.confidence || 'Medium'}</span>
                     </div>
                 `;
             }).join("");
+        } else if (invRawFallback !== null) {
+            // Show the raw investigation output in a readable code block
+            const rawText = typeof invRawFallback === 'string'
+                ? invRawFallback
+                : JSON.stringify(invRawFallback, null, 2);
+            investigatorView.innerHTML = `
+                <div class="code-trace-item">
+                    <h4>Investigation Output <span style="font-size:0.75rem;color:var(--text-secondary);font-weight:400;">(raw model output — structured parsing not available for local models)</span></h4>
+                    <pre><code>${escapeHtml(rawText)}</code></pre>
+                </div>
+            `;
         } else {
             investigatorView.innerHTML = `<div class="empty-state"><h3>No investigation details available.</h3></div>`;
         }
@@ -115,9 +146,8 @@ document.addEventListener("DOMContentLoaded", () => {
         // 3. Render Statistical Anomalies (Analytics Tab)
         const stats = data.detected_anomalies || [];
         if (stats.length > 0) {
-            // Aggregate values
-            const totalImpact = stats.reduce((sum, s) => sum + s.financial_impact_usd, 0);
-            const maxDeviation = Math.max(...stats.map(s => Math.abs(s.deviation_pct)));
+            const totalImpact = stats.reduce((sum, s) => sum + (s.financial_impact_usd || 0), 0);
+            const maxDeviation = Math.max(...stats.map(s => Math.abs(s.deviation_pct || 0)));
 
             statCount.textContent = stats.length;
             statImpact.textContent = `$${totalImpact.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -145,12 +175,12 @@ document.addEventListener("DOMContentLoaded", () => {
                                 <td>${s.store_location || 'Chain-wide'}</td>
                                 <td>${s.metric}</td>
                                 <td><code>${s.date_range}</code></td>
-                                <td>$${s.observed_value.toLocaleString()}</td>
-                                <td>$${s.expected_value.toLocaleString()}</td>
-                                <td style="color: ${s.deviation_pct < 0 ? 'var(--danger-color)' : 'var(--success-color)'}">
-                                    <b>${s.deviation_pct > 0 ? '+' : ''}${s.deviation_pct}%</b>
+                                <td>$${(s.observed_value || 0).toLocaleString()}</td>
+                                <td>$${(s.expected_value || 0).toLocaleString()}</td>
+                                <td style="color: ${(s.deviation_pct || 0) < 0 ? 'var(--danger-color)' : 'var(--success-color)'}">
+                                    <b>${(s.deviation_pct || 0) > 0 ? '+' : ''}${s.deviation_pct}%</b>
                                 </td>
-                                <td><code>${s.severity_score.toFixed(3)}</code></td>
+                                <td><code>${(s.severity_score || 0).toFixed(3)}</code></td>
                                 <td><span class="confidence-indicator" style="background: rgba(255,255,255,0.03); color: var(--text-secondary); border: 1px solid var(--border-color); padding: 2px 6px;">${s.detection_method}</span></td>
                             </tr>
                         `).join("")}
@@ -169,10 +199,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (sqls.length > 0) {
             sqlView.innerHTML = sqls.map(q => `
                 <div class="code-trace-item">
-                    <h4>Step ${q.step_id} — ${q.description}</h4>
-                    <pre><code class="language-sql">${q.sql}</code></pre>
+                    <h4>Step ${q.step_id} — ${escapeHtml(q.description || '')}</h4>
+                    <pre><code class="language-sql">${escapeHtml(q.sql || '')}</code></pre>
                     <div class="params">
-                        Parameters: <code>${JSON.stringify(q.params)}</code> | Result Alias: <b>${q.result_alias}</b>
+                        <b>Parameters:</b> <code>${escapeHtml(JSON.stringify(q.params, null, 2))}</code>
+                        &nbsp;|&nbsp; <b>Result Alias:</b> <code>${escapeHtml(q.result_alias || '')}</code>
                     </div>
                 </div>
             `).join("");
@@ -186,12 +217,23 @@ document.addEventListener("DOMContentLoaded", () => {
             plannerView.innerHTML = `
                 <div class="code-trace-item">
                     <h4>Decomposed Execution Plan</h4>
-                    <pre><code class="language-json">${JSON.stringify(plan, null, 2)}</code></pre>
+                    <pre><code class="language-json">${escapeHtml(JSON.stringify(plan, null, 2))}</code></pre>
                 </div>
             `;
         } else {
             plannerView.innerHTML = `<div class="empty-state"><h3>No planner layout.</h3></div>`;
         }
+    }
+
+    // HTML escape helper to prevent XSS and rendering glitches in <pre> blocks
+    function escapeHtml(str) {
+        if (typeof str !== 'string') str = String(str);
+        return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     }
 
     function showErrorState(message) {
@@ -272,7 +314,6 @@ document.addEventListener("DOMContentLoaded", () => {
         tableHtml += "</tr></thead><tbody>";
 
         dataRows.forEach(row => {
-            tableHtml += "tr";
             tableHtml += "<tr>";
             row.forEach(c => tableHtml += `<td>${c}</td>`);
             tableHtml += "</tr>";
