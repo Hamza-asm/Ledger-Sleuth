@@ -3,10 +3,7 @@
 .env.*
 !.env.example
 
-# Database (generated — run python data/ingest.py to regenerate)
-data/sales.db
-*.db
-
+# Database is tracked for deployment
 # Raw dataset (large binary — stored locally, not in repo)
 Dataset/
 data/raw/

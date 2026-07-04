@@ -23,12 +23,8 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Copy full application code
 COPY . .
 
-# Ensure the static DB is present and built (fall back if not seeded during build)
+# Ensure the static DB is present
 # SQLite is read-only at runtime inside stateless Cloud Run container.
-RUN if [ ! -f data/sales.db ]; then \
-        echo "Database not seeded. Running ingest script..." && \
-        python data/ingest.py; \
-    fi
 
 # Expose production port
 EXPOSE 8080
