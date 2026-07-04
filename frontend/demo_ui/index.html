@@ -1,19 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ledger Sleuth — Forensic Audit Terminal</title>
-    <meta name="description" content="Multi-agent forensic sales auditor dashboard. Detects anomalies, isolates causes, and quantifies financial impact.">
+    <meta name="description"
+        content="Multi-agent forensic sales auditor dashboard. Detects anomalies, isolates causes, and quantifies financial impact.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 7V5a2 2 0 0 1 2-2h2'/><path d='M17 3h2a2 2 0 0 1 2 2v2'/><path d='M21 17v2a2 2 0 0 1-2 2h-2'/><path d='M7 21H5a2 2 0 0 1-2-2v-2'/><circle cx='12' cy='12' r='3'/><path d='m16 16-1.9-1.9'/></svg>">
 </head>
+
 <body>
     <header class="app-header">
         <div class="logo-container">
-            <span class="logo-icon">🕵️‍♂️</span>
+            <i data-lucide="scan-search" class="logo-icon" style="color: var(--primary-color);"></i>
             <div class="logo-text">
                 <h1>Ledger Sleuth</h1>
                 <span class="subtitle">Multi-Agent Forensic Auditor</span>
@@ -39,40 +45,70 @@
                 </button>
             </section>
 
+            <section class="card pipeline-card">
+                <h2>Agent Pipeline Status</h2>
+                <ul class="pipeline-list">
+                    <li class="pipeline-step" id="step-planner">
+                        <div class="step-dot"></div>
+                        <span class="step-label">Planner Agent</span>
+                    </li>
+                    <li class="pipeline-step" id="step-sql">
+                        <div class="step-dot"></div>
+                        <span class="step-label">SQL Agent</span>
+                    </li>
+                    <li class="pipeline-step" id="step-analytics">
+                        <div class="step-dot"></div>
+                        <span class="step-label">Analytics Agent</span>
+                    </li>
+                    <li class="pipeline-step" id="step-investigator">
+                        <div class="step-dot"></div>
+                        <span class="step-label">Investigator Agent</span>
+                    </li>
+                    <li class="pipeline-step" id="step-report">
+                        <div class="step-dot"></div>
+                        <span class="step-label">Report Agent</span>
+                    </li>
+                </ul>
+            </section>
+
             <section class="card presets-card">
                 <h2>Audit Scenarios</h2>
                 <p class="description">Select a pre-configured scenario to test the multi-agent reasoning chain:</p>
                 <div class="presets-list">
                     <button class="preset-btn" data-query="Investigate the Hell's Kitchen revenue dip in August 2023.">
-                        <span class="preset-icon">⚙️</span>
+                        <i data-lucide="settings" class="preset-icon"></i>
                         <div class="preset-details">
                             <h3>HK Equipment Failure</h3>
                             <p>August 11-17 coffee drop</p>
                         </div>
                     </button>
-                    <button class="preset-btn" data-query="Isolate the Lower Manhattan transaction anomalies in October 2023.">
-                        <span class="preset-icon">⚡</span>
+                    <button class="preset-btn"
+                        data-query="Isolate the Lower Manhattan transaction anomalies in October 2023.">
+                        <i data-lucide="zap" class="preset-icon"></i>
                         <div class="preset-details">
                             <h3>LM Power Outage</h3>
                             <p>October 14-16 zero days</p>
                         </div>
                     </button>
-                    <button class="preset-btn" data-query="Audit the Coffee beans price increase and its effect on quantities sold chain-wide after September 1.">
-                        <span class="preset-icon">📈</span>
+                    <button class="preset-btn"
+                        data-query="Audit the Coffee beans price increase and its effect on quantities sold chain-wide after September 1.">
+                        <i data-lucide="trending-up" class="preset-icon"></i>
                         <div class="preset-details">
                             <h3>Bean Price Hike</h3>
                             <p>35% inflation impact</p>
                         </div>
                     </button>
-                    <button class="preset-btn" data-query="Check for late night high-quantity transactions in the Bakery category.">
-                        <span class="preset-icon">🥐</span>
+                    <button class="preset-btn"
+                        data-query="Check for late night high-quantity transactions in the Bakery category.">
+                        <i data-lucide="coffee" class="preset-icon"></i>
                         <div class="preset-details">
                             <h3>Bakery Bulk Orders</h3>
                             <p>Midnight abnormal buys</p>
                         </div>
                     </button>
-                    <button class="preset-btn" data-query="Analyze the sales surge in Packaged Chocolate and Coffee Beans during late November.">
-                        <span class="preset-icon">🎁</span>
+                    <button class="preset-btn"
+                        data-query="Analyze the sales surge in Packaged Chocolate and Coffee Beans during late November.">
+                        <i data-lucide="gift" class="preset-icon"></i>
                         <div class="preset-details">
                             <h3>Holiday Gift Surge</h3>
                             <p>Volume surge trends</p>
@@ -86,22 +122,34 @@
         <section class="main-content">
             <!-- Tabs Navigation -->
             <nav class="tabs-nav">
-                <button class="tab-link active" data-tab="report">📄 Audit Report</button>
-                <button class="tab-link" data-tab="investigator">🔍 Investigation Trace</button>
-                <button class="tab-link" data-tab="analytics">📊 Outlier Stats</button>
-                <button class="tab-link" data-tab="sql">💾 Generated SQL</button>
-                <button class="tab-link" data-tab="planner">🗺️ Task Plan</button>
+                <button class="tab-link active" data-tab="report"><i data-lucide="file-text" style="width: 16px; height: 16px; margin-right: 6px; vertical-align: middle;"></i> Audit Report</button>
+                <button class="tab-link" data-tab="investigator"><i data-lucide="search" style="width: 16px; height: 16px; margin-right: 6px; vertical-align: middle;"></i> Investigation Trace</button>
+                <button class="tab-link" data-tab="analytics"><i data-lucide="bar-chart-2" style="width: 16px; height: 16px; margin-right: 6px; vertical-align: middle;"></i> Outlier Stats</button>
+                <button class="tab-link" data-tab="trace"><i data-lucide="cpu" style="width: 16px; height: 16px; margin-right: 6px; vertical-align: middle;"></i> Agent Trace</button>
             </nav>
-
-            <!-- Tabs Content -->
+            <div class="security-badges-sticky">
+                <span class="badge"><span class="bullet-green"></span> Read-Only SQLite</span>
+                <span class="badge"><span class="bullet-green"></span> SQL Parameterized</span>
+                <span class="badge"><span class="bullet-green"></span> Prompt Injection Safe</span>
+            </div>
             <div class="tab-content-container">
                 <!-- 1. Audit Report Tab -->
                 <div id="tab-report" class="tab-pane active">
                     <div id="report-view" class="markdown-body">
                         <div class="empty-state">
-                            <span class="empty-icon">📂</span>
-                            <h3>No Audit Performed Yet</h3>
-                            <p>Input a custom audit question or pick one of the scenarios in the sidebar to execute the workflow.</p>
+                            <h3>Ledger Sleuth System Architecture</h3>
+                            <p>Select a scenario or enter a query to initiate the ADK multi-agent workflow.</p>
+                            <div class="arch-diagram">
+                                <div class="arch-node">1. Planner<br><small>Decompose Query</small></div>
+                                <div class="arch-arrow">➔</div>
+                                <div class="arch-node">2. SQL Agent<br><small>Generate SQL</small></div>
+                                <div class="arch-arrow">➔</div>
+                                <div class="arch-node">3. Analytics<br><small>Find Outliers</small></div>
+                                <div class="arch-arrow">➔</div>
+                                <div class="arch-node">4. Investigator<br><small>Root Cause</small></div>
+                                <div class="arch-arrow">➔</div>
+                                <div class="arch-node">5. Report<br><small>Synthesize</small></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -110,7 +158,7 @@
                 <div id="tab-investigator" class="tab-pane">
                     <div id="investigator-view" class="investigation-grid">
                         <div class="empty-state">
-                            <span class="empty-icon">🔍</span>
+                            <i data-lucide="search" class="empty-icon"></i>
                             <h3>No Investigation Data</h3>
                             <p>Run an audit to view cross-store root cause analyses and evidence metrics.</p>
                         </div>
@@ -136,7 +184,7 @@
                         </div>
                         <div id="analytics-view" class="table-container">
                             <div class="empty-state">
-                                <span class="empty-icon">📊</span>
+                                <i data-lucide="bar-chart-2" class="empty-icon"></i>
                                 <h3>No Outlier Data</h3>
                                 <p>Statistical anomalies will be displayed here as a structured dataset.</p>
                             </div>
@@ -144,25 +192,16 @@
                     </div>
                 </div>
 
-                <!-- 4. Generated SQL Tab -->
-                <div id="tab-sql" class="tab-pane">
-                    <div id="sql-view" class="code-trace-list">
-                        <div class="empty-state">
-                            <span class="empty-icon">💾</span>
-                            <h3>No SQL Generated</h3>
-                            <p>Translating task plans into parameterized SELECT statements will appear in this trace.</p>
-                        </div>
+                <!-- 4. Agent Trace Tab -->
+                <div id="tab-trace" class="tab-pane">
+                    <div class="trace-layout">
+                        <div id="planner-view" class="plan-trace-list"></div>
+                        <div id="sql-view" class="code-trace-list"></div>
                     </div>
-                </div>
-
-                <!-- 5. Task Plan Tab -->
-                <div id="tab-planner" class="tab-pane">
-                    <div id="planner-view" class="plan-trace-list">
-                        <div class="empty-state">
-                            <span class="empty-icon">🗺️</span>
-                            <h3>No Task Plan</h3>
-                            <p>Visual representation of user request decomposition will appear here.</p>
-                        </div>
+                    <div id="trace-empty" class="empty-state">
+                        <i data-lucide="cpu" class="empty-icon"></i>
+                        <h3>No Trace Data</h3>
+                        <p>Task plans and generated SQL will appear here during execution.</p>
                     </div>
                 </div>
             </div>
@@ -170,13 +209,15 @@
     </main>
 
     <footer class="app-footer">
-        <p>&copy; 2026 Ledger Sleuth — Forensic Audit System. Powered by Google ADK & Gemini.</p>
-        <div class="security-badges">
-            <span class="badge"><span class="bullet-green"></span> Read-Only SQLite</span>
-            <span class="badge"><span class="bullet-green"></span> SQL Parameterized</span>
-            <span class="badge"><span class="bullet-green"></span> Prompt injection Safe</span>
-        </div>
+        <p>&copy; 2026 Ledger Sleuth · Multi-Agent Forensic Audit System · Designed & Developed by Hamza Ali & Kamil
+            Mirza </p>
     </footer>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="script.js"></script>
+    <script>
+        lucide.createIcons();
+    </script>
 </body>
+
 </html>

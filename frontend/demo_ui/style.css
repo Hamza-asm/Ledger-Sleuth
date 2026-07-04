@@ -41,6 +41,7 @@ body {
 .app-header {
     background-color: var(--bg-header);
     border-bottom: 1px solid var(--border-color);
+    border-top: 3px solid var(--primary-color);
     padding: 15px 40px;
     display: flex;
     justify-content: space-between;
@@ -57,7 +58,8 @@ body {
 }
 
 .logo-icon {
-    font-size: 2.2rem;
+    width: 34px;
+    height: 34px;
 }
 
 .logo-text h1 {
@@ -231,7 +233,9 @@ body {
 }
 
 .preset-icon {
-    font-size: 1.3rem;
+    width: 24px;
+    height: 24px;
+    color: var(--primary-color);
 }
 
 .preset-details h3 {
@@ -334,6 +338,8 @@ body {
 .empty-state p {
     font-size: 0.9rem;
     max-width: 400px;
+    text-align: center;
+    margin: 0 auto;
 }
 
 /* Markdown Styling (Report View) */
@@ -598,4 +604,135 @@ body {
     background-color: var(--success-color);
     border-radius: 50%;
     display: inline-block;
+}
+
+/* --- UI Enhancements --- */
+
+/* Typography Scale */
+h1 { font-size: 2rem; font-weight: 700; color: #ffffff; margin-bottom: 0.5rem; }
+h2 { font-size: 1.4rem; font-weight: 600; color: #f8fafc; margin-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; font-weight: 500; color: #e2e8f0; margin-bottom: 0.25rem; }
+.tab-link { font-weight: 500; }
+.preset-details h3 { font-size: 0.95rem; font-weight: 600; }
+.preset-details p { font-size: 0.75rem; color: var(--text-secondary); }
+
+/* Compact Scenarios */
+.presets-list { gap: 6px; }
+.preset-btn { padding: 8px 12px; }
+.preset-icon { width: 22px; height: 22px; }
+
+/* Sticky Security Badges */
+.security-badges-sticky {
+    display: flex;
+    gap: 15px;
+    padding: 10px 25px;
+    background-color: rgba(17, 24, 39, 0.95);
+    border-bottom: 1px solid var(--border-color);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+/* Pipeline Status Component */
+.pipeline-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 20px;
+    margin-top: 15px;
+    margin-bottom: 15px;
+}
+
+.pipeline-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 10px;
+    position: relative;
+}
+
+.pipeline-list::before {
+    content: '';
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 4.5px;
+    width: 2px;
+    background-color: var(--border-color);
+    z-index: 0;
+}
+
+.pipeline-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 1;
+}
+
+.step-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background-color: var(--border-color);
+    border: 2px solid var(--bg-card);
+    transition: background-color 0.3s, box-shadow 0.3s;
+}
+
+.pipeline-step.active .step-dot {
+    background-color: var(--warning-color);
+    box-shadow: 0 0 8px var(--warning-color);
+}
+
+.pipeline-step.completed .step-dot {
+    background-color: var(--success-color);
+}
+
+.step-label {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    transition: color 0.3s;
+}
+
+.pipeline-step.active .step-label {
+    color: #ffffff;
+    font-weight: 500;
+}
+
+.pipeline-step.completed .step-label {
+    color: var(--text-primary);
+}
+
+/* Architecture Diagram */
+.arch-diagram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    margin-top: 30px;
+    flex-wrap: wrap;
+}
+
+.arch-node {
+    background-color: rgba(59, 130, 246, 0.1);
+    border: 1px solid var(--primary-color);
+    padding: 10px 15px;
+    border-radius: 6px;
+    text-align: center;
+    font-weight: 600;
+    color: #ffffff;
+    min-width: 120px;
+}
+
+.arch-node small {
+    display: block;
+    font-weight: 400;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    margin-top: 4px;
+}
+
+.arch-arrow {
+    color: var(--text-secondary);
+    font-size: 1.2rem;
 }

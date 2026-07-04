@@ -43,6 +43,64 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
+    // --- Pipeline Simulation ---
+    const pipelineSteps = [
+        { id: "step-planner", text: "Planner Agent analyzing query..." },
+        { id: "step-sql", text: "SQL Agent generating DB queries..." },
+        { id: "step-analytics", text: "Analytics Agent computing outliers..." },
+        { id: "step-investigator", text: "Investigator Agent building hypothesis..." },
+        { id: "step-report", text: "Report Agent synthesizing findings..." }
+    ];
+    let simulationTimer = null;
+
+    function resetPipeline() {
+        document.querySelectorAll(".pipeline-step").forEach(el => {
+            el.classList.remove("active", "completed");
+        });
+    }
+
+    function startPipelineSimulation() {
+        resetPipeline();
+        let stepIdx = 0;
+        
+        const updateStep = () => {
+            if (stepIdx > 0) {
+                const prevStep = document.getElementById(pipelineSteps[stepIdx - 1].id);
+                if (prevStep) {
+                    prevStep.classList.remove("active");
+                    prevStep.classList.add("completed");
+                }
+            }
+            if (stepIdx < pipelineSteps.length) {
+                const currentStep = document.getElementById(pipelineSteps[stepIdx].id);
+                if (currentStep) {
+                    currentStep.classList.add("active");
+                }
+                btnText.textContent = pipelineSteps[stepIdx].text;
+                stepIdx++;
+            }
+        };
+
+        updateStep(); // initial
+        // The real backend takes about 1-2 minutes. We cycle steps every ~15 seconds to look realistic.
+        simulationTimer = setInterval(updateStep, 15000);
+    }
+
+    function completePipeline() {
+        if (simulationTimer) clearInterval(simulationTimer);
+        document.querySelectorAll(".pipeline-step").forEach(el => {
+            el.classList.remove("active");
+            el.classList.add("completed");
+        });
+    }
+
+    function failPipeline() {
+        if (simulationTimer) clearInterval(simulationTimer);
+        document.querySelectorAll(".pipeline-step").forEach(el => {
+            el.classList.remove("active");
+        });
+    }
+
     // --- API / Execution ---
     runBtn.addEventListener("click", async () => {
         const query = queryInput.value.trim();
@@ -53,8 +111,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
         // Set Loading State
         runBtn.disabled = true;
-        btnText.textContent = "Analyzing Ledger Records...";
         loader.classList.remove("hidden");
+        
+        // Hide previous traces
+        document.getElementById("trace-empty").style.display = "block";
+        sqlView.innerHTML = "";
+        plannerView.innerHTML = "";
+
+        startPipelineSimulation();
 
         try {
             const response = await fetch("/api/audit", {
@@ -69,9 +133,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             const data = await response.json();
+            completePipeline();
             renderResults(data);
         } catch (error) {
             console.error(error);
+            failPipeline();
             showErrorState(error.message);
         } finally {
             runBtn.disabled = false;
@@ -194,8 +260,24 @@ document.addEventListener("DOMContentLoaded", () => {
             analyticsView.innerHTML = `<div class="empty-state"><h3>No statistical anomalies detected.</h3></div>`;
         }
 
-        // 4. Render SQL Trace
+        // 4. Render SQL and Planner Trace together
         const sqls = data.sql_queries || [];
+        const plan = data.task_plan;
+        const traceEmpty = document.getElementById("trace-empty");
+
+        if (sqls.length > 0 || plan) {
+            traceEmpty.style.display = "none";
+        }
+
+        if (plan) {
+            plannerView.innerHTML = `
+                <div class="code-trace-item">
+                    <h4>Decomposed Execution Plan</h4>
+                    <pre><code class="language-json">${escapeHtml(JSON.stringify(plan, null, 2))}</code></pre>
+                </div>
+            `;
+        }
+
         if (sqls.length > 0) {
             sqlView.innerHTML = sqls.map(q => `
                 <div class="code-trace-item">
@@ -207,21 +289,6 @@ document.addEventListener("DOMContentLoaded", () => {
                     </div>
                 </div>
             `).join("");
-        } else {
-            sqlView.innerHTML = `<div class="empty-state"><h3>No queries trace.</h3></div>`;
-        }
-
-        // 5. Render Planner Plan
-        const plan = data.task_plan;
-        if (plan) {
-            plannerView.innerHTML = `
-                <div class="code-trace-item">
-                    <h4>Decomposed Execution Plan</h4>
-                    <pre><code class="language-json">${escapeHtml(JSON.stringify(plan, null, 2))}</code></pre>
-                </div>
-            `;
-        } else {
-            plannerView.innerHTML = `<div class="empty-state"><h3>No planner layout.</h3></div>`;
         }
     }
 
@@ -239,15 +306,23 @@ document.addEventListener("DOMContentLoaded", () => {
     function showErrorState(message) {
         reportView.innerHTML = `
             <div class="empty-state" style="color: var(--danger-color)">
-                <span class="empty-icon" style="opacity: 0.9">⚠️</span>
+                <i data-lucide="triangle-alert" class="empty-icon" style="opacity: 0.9"></i>
                 <h3 style="color: var(--danger-color)">Execution Failed</h3>
                 <p style="margin-top: 10px; max-width: 500px; color: var(--text-secondary)">${message}</p>
             </div>
         `;
         investigatorView.innerHTML = `<div class="empty-state"><h3>Investigation halted due to execution failure.</h3></div>`;
         analyticsView.innerHTML = `<div class="empty-state"><h3>Analytics unavailable.</h3></div>`;
-        sqlView.innerHTML = `<div class="empty-state"><h3>SQL generation halted.</h3></div>`;
-        plannerView.innerHTML = `<div class="empty-state"><h3>Task planner halted.</h3></div>`;
+        
+        const traceEmpty = document.getElementById("trace-empty");
+        if (traceEmpty) {
+            traceEmpty.innerHTML = `<i data-lucide="triangle-alert" class="empty-icon"></i><h3>Execution halted.</h3>`;
+            traceEmpty.style.display = "block";
+        }
+        
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        sqlView.innerHTML = "";
+        plannerView.innerHTML = "";
 
         statCount.textContent = "-";
         statImpact.textContent = "-";
@@ -256,6 +331,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // --- Simple Markdown Parser (Converts MD to safe HTML) ---
     function parseMarkdown(md) {
+        // Fix bad LLM list formatting (asterisks on the same line)
+        md = md.replace(/(\.|\w|:)\s+\*(?=\s)/g, "$1\n*");
+        
+        // Use marked.js if available
+        if (typeof marked !== 'undefined') {
+            return marked.parse(md);
+        }
+
         let html = md;
         // Block headers
         html = html.replace(/^#\s+(.*?)$/gm, "<h1>$1</h1>");
@@ -300,7 +383,7 @@ document.addEventListener("DOMContentLoaded", () => {
             output.push(buildHtmlTable(tableRows));
         }
 
-        return output.join("\n");
+        return output.join("\n<br>\n");
     }
 
     function buildHtmlTable(rows) {
