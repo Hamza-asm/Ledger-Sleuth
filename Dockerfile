@@ -13,8 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy pyproject.toml first to cache dependency layers
-COPY pyproject.toml .
+# Copy pyproject.toml and README first to cache dependency layers
+COPY pyproject.toml README.md ./
 
 # Install dependencies directly using pip (from pyproject.toml)
 RUN pip install --no-cache-dir --upgrade pip && \

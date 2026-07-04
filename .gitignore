@@ -56,6 +56,7 @@ htmlcov/
 # Cloud / deployment secrets
 gcloud-service-key.json
 service-account*.json
+.gcloudignore
 
 # Competition.md is local reference only
 Competition.md
