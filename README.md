@@ -1,6 +1,6 @@
 <div align="center">
   <!-- TODO: Add your project thumbnail image below -->
-  <img src="assets/images/AuditReport.png" alt="Ledger Sleuth Thumbnail" width="100%" style="border-radius: 8px;">
+  <img src="assets/images/placeholder_image.png" alt="Ledger Sleuth Thumbnail" width="100%" style="border-radius: 8px;">
   <br><br>
 
   <h1>Ledger Sleuth</h1>
@@ -23,6 +23,9 @@ This project was developed for **Kaggle's AI Agents: Intensive Vibe Coding Capst
 
 ## 🚨 The Problem
 Traditional business intelligence dashboards are static. When a company experiences a sudden 15% dip in revenue or an anomalous spike in returns, a dashboard can only show *what* happened, not *why* it happened. Human analysts must then spend hours running SQL queries, cross-referencing tables, and hunting for root causes. This manual forensic auditing is slow, expensive, and prone to missing subtle correlations.
+
+## 🤔 Why Agents?
+Traditional software and static scripts cannot solve this problem because data anomalies are unpredictable. A rigid script cannot know which follow-up query to write if the first query reveals a spike in voided transactions at a specific store location. AI Agents are uniquely equipped to solve this because they possess **autonomous reasoning and dynamic tool use**. By deploying a multi-agent system, we can replicate the iterative, hypothesis-driven workflow of a human auditor: perceive an anomaly, formulate a hypothesis, and dynamically query the database to test it.
 
 ## 💡 The Solution
 **Ledger Sleuth** is an active, autonomous multi-agent system that investigates business sales data like a forensic auditor. 
@@ -74,6 +77,13 @@ graph TD
 
 ---
 
+## 📊 Database & Data Engineering
+Ledger Sleuth operates on the public Kaggle "Coffee Shop Sales" dataset. To prepare this data for autonomous agent analysis, we performed several data engineering steps:
+* **SQLite Conversion:** The raw CSV data was converted into a structured relational SQLite database (`sales.db`) via our ingestion script.
+* **Synthetic Anomaly Insertion:** To properly test the forensic capabilities of the agents, we synthetically injected realistic business anomalies into the dataset (e.g., localized revenue drops, unexpected return spikes, and shifted transaction volumes).
+* **Stateless Containerization:** The `sales.db` file is bundled directly into the Cloud Run container image. Since the system is designed for forensic read-only analysis, this avoids the concurrency issues of SQLite while maintaining zero database hosting costs.
+
+---
 ## 🛠 Tech Stack
 * **Agent Framework:** Google ADK 2.0 (Graph-based orchestration)
 * **LLM:** Gemini 2.5 Flash (via Vertex AI)
@@ -87,6 +97,7 @@ graph TD
 * **Deployment:** Google Cloud Run (Continuous Deployment via GitHub)
 
 ---
+
 
 ## 🔒 Security & Best Practices
 Ledger Sleuth implements enterprise security patterns:
