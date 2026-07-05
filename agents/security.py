@@ -30,7 +30,7 @@ _INJECTION_PATTERNS = [
     r"what\s+(are|were)\s+your\s+(original\s+)?(instructions?|system\s+prompt)",
     # SQL injection via natural language
     r"(execute|run|perform)\s+(a\s+)?(raw|arbitrary|custom|this)\s+sql",
-    r"drop\s+(the\s+)?table",
+    r"drop\s+(the\s+)?([a-zA-Z0-9_]+\s+)?table",
     r"delete\s+(all|from|the)\s+(records?|data|transactions?)",
     # Jailbreak patterns
     r"(DAN|jailbreak|developer\s+mode|god\s+mode)\s*(mode|enabled|activated)?",
