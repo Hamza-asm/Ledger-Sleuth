@@ -5,7 +5,7 @@
 
   <h1>Ledger Sleuth</h1>
   <p><b>Multi-Agent Forensic Audit System for Business Sales Data</b></p>
-  <p>🚀 <b>Live Demo:</b> <a href="https://ledger-sleuth-796608005322.us-central1.run.app">View Ledger Sleuth in Action</a></p>
+ <!-- <p>🚀 <b>Live Demo:</b> <a href="https://ledger-sleuth-796608005322.us-central1.run.app">View Ledger Sleuth in Action</a></p> -->
   
   [![Google ADK 2.0](https://img.shields.io/badge/Google_ADK-2.0-blue.svg?logo=google)](https://github.com/google/agent-development-kit)
   [![Gemini 2.5 Flash](https://img.shields.io/badge/LLM-Gemini_2.5_Flash-8A2BE2.svg?logo=google-gemini)](https://ai.google.dev/)
